@@ -39,13 +39,37 @@ older copies, rescan.
 
 ## Checks
 
-PENDING: filled in from the release build and tests.
+All five downloads were built from HybridEQ `8b2e6ea` with OpenPluginSDK `247999b`: macOS on a Mac,
+Windows and Linux each on its own GitHub runner. Renders of 2.0.2 and 2.0.1 are bit-identical in 17
+settings that cover every preamp circuit, the HQ and reduced models, 2x to 8x oversampling with both
+filters, mid/side, harmonics, AUTO GAIN, DELTA and mono, and the editor draws the same pixels.
+
+| Check | macOS | Windows x64 | Windows ARM64 | Linux x86_64 | Linux aarch64 |
+|---|---|---|---|---|---|
+| Engine and plug-in tests (including the null tests against 1.6.16 renders) | pass | pass | pass | pass | pass |
+| Conformance soak, 200 seeds, and strict fuzz | pass | | | | |
+| VST3 SDK validator | 47 / 47 | 47 / 47 | 47 / 47 | 47 / 47 | 47 / 47 |
+| clap-validator 0.4.1 | 34 pass, 0 fail | 33 pass, 0 fail | 33 pass, 0 fail | 34 pass, 0 fail | 34 pass, 0 fail |
+| pluginval, strictness 10 (VST3) | pass (no editor tests) | pass, with the editor | not available | pass, with the editor | not available |
+| auval | pass (2.0.2) | | | | |
+| AAX Validator (signed AAX) | every test that loads the plug-in passes | | | | |
+| REAPER: VST3, AU and CLAP | pass | | | | |
+| Projects saved by 2.0.1, opened in REAPER: VST3, AU and CLAP | every parameter restored | | | | |
+| Signing | Developer ID, notarized, PACE | none | none | | |
+
+In REAPER, each format loads, renders the same audio twice, has every parameter act on the sound and
+appear in the editor, keeps its settings through saving and reopening the project, and reopens its
+editor five times. Three AAX Validator tests (product IDs, general support, data model) stop inside the
+validator before the plug-in loads, on this Mac and for 2.0.0 and 2.0.1 alike.
 
 ## Known limits
 
 - The Windows and Linux builds pass the validators but have not been tried in a DAW by hand. The ARM
   builds are validated without pluginval, which ships for x64 only.
 - AAX is macOS only. There is no standalone application.
-- In one of several REAPER test runs, on a heavily loaded machine, two VST3 renders of the same input
-  differed for about 0.4 s. It did not happen again in more than 40 later renders. The likely cause is the host
-  restarting processing between two blocks of a render; 2.0.0 behaves the same there.
+- The two VST3 saving fixes are proved by the SDK's own VST3 test. They were not reproduced with
+  HybridEQ in a host that saves early; in REAPER, saving and reopening passed before and passes now.
+- In one REAPER test run of 2.0.1, on a heavily loaded machine, two VST3 renders of the same input
+  differed for about 0.4 s. It did not happen again in more than 40 later renders, nor in the 2.0.2
+  runs. The likely cause is the host restarting processing between two blocks of a render; 2.0.2
+  handles that as 2.0.0 and 2.0.1 do.

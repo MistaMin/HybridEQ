@@ -1,0 +1,4 @@
+AU: HybridEQ: project saved by 2.0.1 against project saved by 2.0.2, both opened in 2.0.2
+50 parameters, 25 distinct values, 0 differ
+PASS
+  loaded: ~/Library/Audio/Plug-Ins/Components/HybridEQ.component/Contents/MacOS/HybridEQ
