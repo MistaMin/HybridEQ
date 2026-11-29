@@ -1,0 +1,16 @@
+HybridEQ 8b2e6ea, OpenPluginSDK 247999b, OPENPLUGIN_SOAK_SEEDS=200
+
+running 1 test
+test soak_many_seeds has been running for over 60 seconds
+test soak_many_seeds ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 7221.96s
+
+soak exit 0
+
+running 1 test
+test fuzz_strict ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 56.22s
+
+fuzz exit 0
