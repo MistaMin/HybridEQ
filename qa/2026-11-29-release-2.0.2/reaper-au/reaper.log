@@ -1,0 +1,10 @@
+2026-11-29 02:01:41.939 REAPER[72680:8585948] ApplePersistenceIgnoreState: Existing state will not be touched. New state will be written to /var/folders/ws/dc4h6lrj7j18p3kv5ydd62040000gn/T/com.cockos.reaper.savedState
+Web Server disposed
+2026-11-29 02:01:43.168 REAPER[72680:8585948] swell-cocoa: creating metal device context for 0x157141a00 Apple M1 Max
+2026-11-29 02:01:45.994 REAPER[72680:8585948] OpenPluginAUViewFactory_HybridEQ_2_0_2: the Audio Unit has an engine again
+2026-11-29 02:08:18.564 REAPER[72680:8585948] OpenPluginAUViewFactory_HybridEQ_2_0_2: the Audio Unit has an engine again
+2026-11-29 02:08:18.951 REAPER[72680:8585948] OpenPluginAUViewFactory_HybridEQ_2_0_2: the Audio Unit has an engine again
+2026-11-29 02:08:19.221 REAPER[72680:8585948] OpenPluginAUViewFactory_HybridEQ_2_0_2: the Audio Unit has an engine again
+2026-11-29 02:08:19.522 REAPER[72680:8585948] OpenPluginAUViewFactory_HybridEQ_2_0_2: the Audio Unit has an engine again
+2026-11-29 02:08:19.791 REAPER[72680:8585948] OpenPluginAUViewFactory_HybridEQ_2_0_2: the Audio Unit has an engine again
+2026-11-29 02:08:20.054 REAPER[72680:8585948] OpenPluginAUViewFactory_HybridEQ_2_0_2: the Audio Unit has an engine again
