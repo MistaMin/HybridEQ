@@ -1,3 +1,3 @@
-Fixes an occasional knock in VST3 when the host starts audio from its main thread.
-Linux VST3: the editor fits hosts that embed it in their own area (Ardour).
-Same sound, plug-in IDs and projects as 2.0.0: renders are bit-identical.
+VST3: a setting changed just before a save is no longer lost in hosts that save early.
+macOS: the VST3, Audio Unit and AAX plug-ins are less than half the size.
+Same sound, plug-in IDs and projects as 2.0.1: renders are bit-identical.

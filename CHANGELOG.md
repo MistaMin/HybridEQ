@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.0.2
+
+Built on the current OpenPluginSDK. The sound, the plug-in and parameter IDs and saved projects are
+unchanged: renders are bit-identical to 2.0.1.
+
+- VST3: a setting changed just before the project is saved is kept. Some hosts save before they have
+  passed the change on to the audio side (Ardour-based hosts running without a window do); the
+  project then held the older value.
+- VST3: a setting changed right after the host starts processing, before any audio has run, is saved
+  as well.
+- macOS: the VST3, Audio Unit and AAX plug-ins are less than half the size (5.6 MB, was 12 MB). They
+  carried code they never used.
+- Audio Unit: the component version is 2.0.2, so hosts take the build as an update.
+
 ## 2.0.1
 
 Built on the current OpenPluginSDK. The sound, the plug-in and parameter IDs and saved projects are
