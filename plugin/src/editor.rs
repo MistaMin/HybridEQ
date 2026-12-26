@@ -333,8 +333,11 @@ impl HybridEqEditor {
         self.eq.set_sample_rate(self.sample_rate());
         apply_eq(&mut self.eq, &self.v);
         let n = self.curve.len();
+        // A digital response repeats every sample rate: above Nyquist the engine returns the
+        // aliased copy, which rises again at the top of the plot. Hold the Nyquist value there.
+        let nyquist = (0.5 * self.sample_rate()) as f32;
         for (k, db) in self.curve.iter_mut().enumerate() {
-            let f = F_MIN * (F_MAX / F_MIN).powf(k as f32 / (n - 1) as f32);
+            let f = (F_MIN * (F_MAX / F_MIN).powf(k as f32 / (n - 1) as f32)).min(nyquist);
             *db = self.eq.magnitude_db(f as f64) as f32;
         }
     }
