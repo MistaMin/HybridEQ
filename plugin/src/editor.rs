@@ -796,11 +796,13 @@ impl Editor for HybridEqEditor {
         let key = self.layer_key();
         let pending = self.damage.pending().map(<[DamageRect]>::to_vec);
         self.damage.clear();
+        // The knobs are drawn at this frame's scale and floor, so set both before anything paints.
+        draw::set_knob_scale(scale * self.zoom);
+        draw::set_knob_floor(Color(0xff2c3236));
         let mut top = Scene::new();
         if pending.as_ref().is_none_or(|d| !d.is_empty()) {
             self.paint_dynamic(&mut top);
         }
-        draw::set_knob_floor(Color(0xff2c3236));
         // The static layer is built only when the canvas needs it (look, size or scale changed).
         let (v, overlay, gram) = (self.v, self.overlay.is_some(), self.gram);
         let layer = move |dl: &mut openplugin::dri::DrawList| {
