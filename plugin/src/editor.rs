@@ -432,7 +432,8 @@ impl HybridEqEditor {
     // ---- painting ----
 
     fn layer_key(&self) -> u64 {
-        let mut k = u64::from(self.overlay.is_some());
+        // The overlay's header caption depends on the spectrogram flag, so the layer depends on it too.
+        let mut k = u64::from(self.overlay.is_some()) * 2 + u64::from(self.gram);
         for i in [idx::LC_SLOPE, idx::HC_SLOPE, idx::LOW_TYPE, idx::MID1_TYPE, idx::MID2_TYPE, idx::HIGH_TYPE, idx::PREAMP_TYPE] {
             k = k * 8 + self.choice(i) as u64;
         }
