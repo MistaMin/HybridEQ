@@ -1096,6 +1096,8 @@ mod partial_repaint_tests {
         Move(f32, f32),
         Up,
         Set(usize, f32),
+        Right(f32, f32),
+        Wheel(f32, f32, f32),
     }
 
     fn apply(e: &mut HybridEqEditor, ev: Ev) {
@@ -1104,6 +1106,10 @@ mod partial_repaint_tests {
             Ev::Move(x, y) => e.mouse_move(x, y),
             Ev::Up => e.mouse_up(0.0, 0.0),
             Ev::Set(i, v) => e.set_value(i, v),
+            Ev::Right(x, y) => {
+                e.right_mouse_down(x, y);
+            }
+            Ev::Wheel(x, y, dy) => e.wheel(x, y, dy),
         }
     }
 
@@ -1151,6 +1157,17 @@ mod partial_repaint_tests {
         ev.push(Ev::Down(centre(OVERLAY_MODE).0, centre(OVERLAY_MODE).1, 1));
         ev.push(Ev::Set(idx::LOW_GAIN, 2.0));
         ev.push(Ev::Down(centre(OVERLAY_CLOSE).0, centre(OVERLAY_CLOSE).1, 1));
+        // right clicks (a key steps back, a knob or node opens the host menu), the wheel on knobs and
+        // nodes, and a double click on a node, which starts a drag and resets nothing
+        ev.push(Ev::Right(centre(strip_key(3, 0)).0, centre(strip_key(3, 0)).1));
+        ev.push(Ev::Right(knob_centre(1, 0).x, knob_centre(1, 0).y));
+        ev.push(Ev::Right(node(0).0, node(0).1));
+        ev.push(Ev::Wheel(knob_centre(0, 1).x, knob_centre(0, 1).y, 2.0));
+        ev.push(Ev::Wheel(node(2).0, node(2).1, -3.0));
+        ev.push(Ev::Wheel(PREAMP_KNOB.0, PREAMP_KNOB.1, 1.0));
+        ev.push(Ev::Down(node(3).0, node(3).1, 2));
+        ev.push(Ev::Move(node(3).0 + 20.0, node(3).1));
+        ev.push(Ev::Up);
         // host-side changes and a knob after them
         ev.push(Ev::Set(idx::HC_FREQ, 12000.0));
         drag(&mut ev, xy(knob_centre(4, 1)), 0.0, -25.0);
@@ -1187,5 +1204,28 @@ mod partial_repaint_tests {
             }
         }
         assert!(events.len() > 20);
+    }
+
+    /// The first frame of a process must equal a full repaint of the same state (the knob floor and scale
+    /// are set before anything is painted, so the first frame does not depend on earlier renders).
+    #[test]
+    fn first_frame_matches_a_later_full_frame() {
+        let mut e = editor();
+        let first = e.render(1.0).pixels.to_vec();
+        e.resize(W as u32, H as u32);
+        let later = e.render(1.0).pixels.to_vec();
+        assert!(first == later, "the first frame differs from a full repaint of the same state");
+    }
+
+    /// Rendering another instance at another scale must not change this instance's frame.
+    #[test]
+    fn rendering_another_instance_at_another_scale_does_not_change_this_one() {
+        let mut a = editor();
+        let mut b = editor();
+        let first = a.render(1.0).pixels.to_vec();
+        let _ = b.render(1.5).pixels.to_vec();
+        a.resize(W as u32, H as u32);
+        let again = a.render(1.0).pixels.to_vec();
+        assert!(first == again, "another instance rendered at scale 1.5 changed this instance's frame");
     }
 }
