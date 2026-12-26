@@ -9,6 +9,8 @@ mid/side, by OpenGrid.**
 |---|---|
 | ![Band strips](Docs/HybridEQ-2.0.2-bands.png) | ![Preamp, harmonics, global and level](Docs/HybridEQ-2.0.2-controls.png) |
 
+> **Circuit files:** the component-level preamp circuits (`crates/engine/src/circuits.rs` and `Source/DSP/*Circuit.h`) are not part of the public repository, so the public source does not build a complete plug-in on its own. The downloads are complete.
+
 ## Version 2.0.2
 
 - VST3: a setting changed just before the project is saved, or right after the host starts
