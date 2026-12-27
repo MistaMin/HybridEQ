@@ -150,6 +150,13 @@ impl Plugin for HybridEq {
         let sr = sample_rate as f64;
         self.sample_rate = sample_rate;
         self.shared.sample_rate.store(sample_rate.to_bits(), Ordering::Relaxed);
+        if self.multirate.is_none() {
+            // The fitted EQ bands start from the previous design. The first one is always the defaults', so
+            // the sound does not depend on whether the host prepares before or after it loads a project.
+            let first = defaults();
+            self.engine.prepare(sr, max_block, &first);
+            self.engine.set_params(&first);
+        }
         self.engine.prepare(sr, max_block, &self.p);
         self.engine.set_params(&self.p);
         let multirate = Multirate::new(sr, max_block);

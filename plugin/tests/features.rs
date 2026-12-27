@@ -85,3 +85,20 @@ fn delta_is_silent_when_nothing_is_processed() {
     let (input, out) = run(&mut p, 1.0, 0.5, tone);
     assert!(rms_db(&out) - rms_db(&input) < -60.0, "4x FIR: delta {:.1} dB below the input", rms_db(&input) - rms_db(&out));
 }
+
+/// The fitted EQ bands start from the previous design: a host that loads the project before the first
+/// prepare must get the sound of one that loads it afterwards.
+#[test]
+fn the_sound_does_not_depend_on_when_the_project_is_loaded() {
+    let settings = [(idx::LOW_GAIN, 10.8), (idx::MID1_GAIN, -10.8), (idx::HIGH_GAIN, 14.4), (idx::LC_FREQ, 140.0)];
+    let click = |i: usize| if i == 0 { 0.5 } else { 0.0 };
+    let mut before = plugin(&settings);
+    let mut after = plugin(&[]);
+    for (i, v) in settings {
+        after.set_param(PARAMS[i].id, v);
+    }
+    after.reset();
+    let (a, b) = (run(&mut before, 0.1, 0.1, click).1, run(&mut after, 0.1, 0.1, click).1);
+    let diff = a.iter().zip(&b).fold(0.0f32, |m, (x, y)| m.max((x - y).abs()));
+    assert!(diff < 1e-6, "the two differ by {diff}");
+}
