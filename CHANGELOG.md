@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Built on the current OpenPluginSDK. The plug-in and parameter IDs and saved projects are unchanged.
+
+- VST3: an offline render starts on the project's settings.
+- With Delta on, a render starts with the difference at once. VST3 renders began with the whole signal and faded over 20 ms.
+- VST3: a render or a save during playback no longer lets stretches of the unprocessed input through.
+- CLAP: automating Oversample or Oversample Filter no longer leaves the rest of a render unprocessed.
+- Linux VST3: the host no longer crashes when it closes the editor while its parameter menu is open.
+
 ## 2.0.2
 
 Built on the current OpenPluginSDK. The sound, the plug-in and parameter IDs and saved projects are
