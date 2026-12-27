@@ -175,6 +175,9 @@ impl Plugin for HybridEq {
             m.reset();
         }
         if let Some(d) = self.delta.as_mut() {
+            // A pass starts with Delta as it is set; it glides only when it is switched while playing.
+            d.set_enabled(self.p[idx::DELTA] > 0.5);
+            d.snap();
             d.reset();
         }
         self.autogain.reset();
