@@ -115,6 +115,15 @@ const OVERLAY_PLOT: Rect = Rect { x: 34.0, y: 76.0, w: 1112.0, h: 770.0 };
 const OVERLAY_MODE: Rect = Rect { x: 902.0, y: 26.0, w: 130.0, h: 28.0 };
 const OVERLAY_CLOSE: Rect = Rect { x: 1044.0, y: 26.0, w: 96.0, h: 28.0 };
 
+/// The channel strip that holds parameter `i`, if it is one of the strip's controls.
+fn strip_of(i: usize) -> Option<usize> {
+    STRIPS.iter().position(|s| s.look == i || s.bypass == i || s.knobs.iter().any(|k| k.0 == i) || s.keys.iter().any(|k| k.0 == i))
+}
+
+fn strip_rect(s: usize) -> Rect {
+    Rect::new(strip_x(s), STRIP_Y, STRIP_W, STRIP_H)
+}
+
 fn strip_x(i: usize) -> f32 {
     38.0 + i as f32 * (1104.0 - STRIP_W) / 5.0
 }
@@ -274,11 +283,27 @@ impl HybridEqEditor {
         }
     }
 
+    /// Damage for a change to parameter `i`. A channel-strip control damages its strip and the curve
+    /// (every EQ control feeds the curve and the nodes). Anything else, and any change while the
+    /// spectrum overlay is open, repaints the whole editor.
+    fn damage_param(&mut self, i: usize) {
+        match strip_of(i) {
+            Some(s) if self.overlay.is_none() => {
+                // A wide margin: the panels have shadows and anti-aliased edges past their outline.
+                let r = SCREEN.expanded(16.0);
+                self.damage.add(DamageRect::new(r.x, r.y, r.w, r.h));
+                let r = strip_rect(s).expanded(16.0);
+                self.damage.add(DamageRect::new(r.x, r.y, r.w, r.h));
+            }
+            _ => self.damage.add_all(),
+        }
+    }
+
     fn set(&mut self, i: usize, plain: f32) {
         let plain = TABLE[i].clamp(plain);
         self.v[i] = plain;
         self.curve_dirty = true;
-        self.damage.add_all();
+        self.damage_param(i);
         self.host.set(i, plain);
     }
 
@@ -287,7 +312,7 @@ impl HybridEqEditor {
         if plain != self.v[i] {
             self.v[i] = plain;
             self.curve_dirty = true;
-        self.damage.add_all();
+            self.damage_param(i);
             self.host.perform(i, plain);
         }
     }
@@ -432,7 +457,8 @@ impl HybridEqEditor {
     // ---- painting ----
 
     fn layer_key(&self) -> u64 {
-        let mut k = u64::from(self.overlay.is_some());
+        // The overlay's header caption depends on the spectrogram flag, so the layer depends on it too.
+        let mut k = u64::from(self.overlay.is_some()) * 2 + u64::from(self.gram);
         for i in [idx::LC_SLOPE, idx::HC_SLOPE, idx::LOW_TYPE, idx::MID1_TYPE, idx::MID2_TYPE, idx::HIGH_TYPE, idx::PREAMP_TYPE] {
             k = k * 8 + self.choice(i) as u64;
         }
@@ -796,11 +822,13 @@ impl Editor for HybridEqEditor {
         let key = self.layer_key();
         let pending = self.damage.pending().map(<[DamageRect]>::to_vec);
         self.damage.clear();
+        // The knobs are drawn at this frame's scale and floor, so set both before anything paints.
+        draw::set_knob_scale(scale * self.zoom);
+        draw::set_knob_floor(Color(0xff2c3236));
         let mut top = Scene::new();
         if pending.as_ref().is_none_or(|d| !d.is_empty()) {
             self.paint_dynamic(&mut top);
         }
-        draw::set_knob_floor(Color(0xff2c3236));
         // The static layer is built only when the canvas needs it (look, size or scale changed).
         let (v, overlay, gram) = (self.v, self.overlay.is_some(), self.gram);
         let layer = move |dl: &mut openplugin::dri::DrawList| {
@@ -817,7 +845,6 @@ impl Editor for HybridEqEditor {
 
     fn mouse_down(&mut self, x: f32, y: f32, clicks: u32) {
         let p = self.to_design(x, y);
-        self.damage.add_all();
         match self.hit(p) {
             Some(Hit::Knob(i)) if clicks >= 2 => self.set(i, TABLE[i].default),
             Some(Hit::Knob(i)) => {
@@ -853,14 +880,21 @@ impl Editor for HybridEqEditor {
                 self.set(idx::PREAMP_CIRCUIT, if next != 0 { 1.0 } else { 0.0 });
             }
             Some(Hit::Spectrum) => {
+                self.damage.add_all();
                 self.overlay = Some(SpectrumView::new(analyser_settings(if self.gram { SpectrumStyle::Spectrogram } else { SpectrumStyle::Multicolour })));
             }
             Some(Hit::OverlayMode) => {
+                self.damage.add_all();
                 self.gram = !self.gram;
                 self.overlay = Some(SpectrumView::new(analyser_settings(if self.gram { SpectrumStyle::Spectrogram } else { SpectrumStyle::Multicolour })));
             }
-            Some(Hit::OverlayClose) => self.overlay = None,
+            Some(Hit::OverlayClose) => {
+                self.damage.add_all();
+                self.overlay = None;
+            }
             Some(Hit::Clip) => {
+                let r = LEVEL.expanded(4.0);
+                self.damage.add(DamageRect::new(r.x, r.y, r.w, r.h));
                 self.meters.clip = false;
                 self.meters.hold = -99.0;
             }
@@ -1040,5 +1074,158 @@ mod tests {
         assert_eq!(mode(&e), (true, true), "Circuit -> HQ");
         e.mouse_down(c.x, c.y, 1);
         assert!(!mode(&e).0, "HQ -> Off");
+    }
+}
+
+/// Partial repaints against full repaints. One editor is only ever repainted partially, as in a host;
+/// the other is resized before every render, which invalidates its layer and repaints the whole frame.
+/// After every event the two frames must be byte for byte equal.
+#[cfg(test)]
+mod partial_repaint_tests {
+    use super::*;
+
+    fn editor() -> HybridEqEditor {
+        let mut e = HybridEqEditor::new(EditorHost::detached());
+        e.resize(W as u32, H as u32);
+        e
+    }
+
+    #[derive(Clone, Copy, Debug)]
+    enum Ev {
+        Down(f32, f32, u32),
+        Move(f32, f32),
+        Up,
+        Set(usize, f32),
+        Right(f32, f32),
+        Wheel(f32, f32, f32),
+    }
+
+    fn apply(e: &mut HybridEqEditor, ev: Ev) {
+        match ev {
+            Ev::Down(x, y, clicks) => e.mouse_down(x, y, clicks),
+            Ev::Move(x, y) => e.mouse_move(x, y),
+            Ev::Up => e.mouse_up(0.0, 0.0),
+            Ev::Set(i, v) => e.set_value(i, v),
+            Ev::Right(x, y) => {
+                e.right_mouse_down(x, y);
+            }
+            Ev::Wheel(x, y, dy) => e.wheel(x, y, dy),
+        }
+    }
+
+    fn xy(p: Point) -> (f32, f32) {
+        (p.x, p.y)
+    }
+
+    fn centre(r: Rect) -> (f32, f32) {
+        xy(r.center())
+    }
+
+    /// Press at `at`, drag by (dx, dy) in two steps, release.
+    fn drag(out: &mut Vec<Ev>, at: (f32, f32), dx: f32, dy: f32) {
+        out.push(Ev::Down(at.0, at.1, 1));
+        out.push(Ev::Move(at.0 + dx * 0.5, at.1 + dy * 0.5));
+        out.push(Ev::Move(at.0 + dx, at.1 + dy));
+        out.push(Ev::Up);
+    }
+
+    fn script(e: &HybridEqEditor) -> Vec<Ev> {
+        let plot = e.plot();
+        let node = |n: usize| xy(e.node_point(plot, n));
+        let mut ev = Vec::new();
+        // knobs: drag, and a double click that resets one
+        drag(&mut ev, xy(knob_centre(0, 0)), 0.0, 40.0);
+        ev.push(Ev::Down(knob_centre(2, 0).x, knob_centre(2, 0).y, 2));
+        // nodes: the bands with a gain, and the two cuts without one
+        drag(&mut ev, node(2), 30.0, -25.0);
+        drag(&mut ev, node(0), 0.0, -30.0);
+        drag(&mut ev, node(5), -40.0, 10.0);
+        // choice keys, a bypass, the circuit button
+        ev.push(Ev::Down(centre(strip_key(0, 0)).0, centre(strip_key(0, 0)).1, 1));
+        ev.push(Ev::Down(centre(strip_key(1, 0)).0, centre(strip_key(1, 0)).1, 1));
+        ev.push(Ev::Down(centre(strip_key(4, 1)).0, centre(strip_key(4, 1)).1, 1));
+        ev.push(Ev::Down(centre(strip_bypass(2)).0, centre(strip_bypass(2)).1, 1));
+        ev.push(Ev::Down(centre(CIRCUIT_KEY).0, centre(CIRCUIT_KEY).1, 1));
+        // fader, preamp and output knobs, the clip lamp, empty space
+        drag(&mut ev, centre(harm_fader(1)), 30.0, 0.0);
+        drag(&mut ev, (PREAMP_KNOB.0, PREAMP_KNOB.1), 0.0, -20.0);
+        drag(&mut ev, (OUTPUT_KNOB.0, OUTPUT_KNOB.1), 10.0, 0.0);
+        ev.push(Ev::Down(CLIP.0, CLIP.1, 1));
+        ev.push(Ev::Down(3.0, 3.0, 1));
+        // the spectrum overlay: open, switch mode, change a value while open, close
+        ev.push(Ev::Down(centre(SPECTRUM_KEY).0, centre(SPECTRUM_KEY).1, 1));
+        ev.push(Ev::Down(centre(OVERLAY_MODE).0, centre(OVERLAY_MODE).1, 1));
+        ev.push(Ev::Set(idx::LOW_GAIN, 2.0));
+        ev.push(Ev::Down(centre(OVERLAY_CLOSE).0, centre(OVERLAY_CLOSE).1, 1));
+        // right clicks (a key steps back, a knob or node opens the host menu), the wheel on knobs and
+        // nodes, and a double click on a node, which starts a drag and resets nothing
+        ev.push(Ev::Right(centre(strip_key(3, 0)).0, centre(strip_key(3, 0)).1));
+        ev.push(Ev::Right(knob_centre(1, 0).x, knob_centre(1, 0).y));
+        ev.push(Ev::Right(node(0).0, node(0).1));
+        ev.push(Ev::Wheel(knob_centre(0, 1).x, knob_centre(0, 1).y, 2.0));
+        ev.push(Ev::Wheel(node(2).0, node(2).1, -3.0));
+        ev.push(Ev::Wheel(PREAMP_KNOB.0, PREAMP_KNOB.1, 1.0));
+        ev.push(Ev::Down(node(3).0, node(3).1, 2));
+        ev.push(Ev::Move(node(3).0 + 20.0, node(3).1));
+        ev.push(Ev::Up);
+        // host-side changes and a knob after them
+        ev.push(Ev::Set(idx::HC_FREQ, 12000.0));
+        drag(&mut ev, xy(knob_centre(4, 1)), 0.0, -25.0);
+        ev
+    }
+
+    #[test]
+    fn partial_repaint_matches_full_repaint_after_every_event() {
+        let mut partial = editor();
+        let mut full = editor();
+        let mut fresh_a = editor();
+        let mut fresh_b = editor();
+        let (fa, fb) = (fresh_a.render(1.0).pixels.to_vec(), fresh_b.render(1.0).pixels.to_vec());
+        if fa != fb {
+            let diff: Vec<usize> = (0..fa.len()).filter(|&k| fa[k] != fb[k]).collect();
+            let w = W as usize;
+            panic!("two fresh editors render differently: {} pixels, x {:?}..{:?}, y {:?}..{:?}", diff.len(),
+                diff.iter().map(|k| k % w).min(), diff.iter().map(|k| k % w).max(), diff.iter().map(|k| k / w).min(), diff.iter().map(|k| k / w).max());
+        }
+        let events = script(&partial);
+        for (n, ev) in events.iter().enumerate() {
+            apply(&mut partial, *ev);
+            apply(&mut full, *ev);
+            let got = partial.render(1.0).pixels.to_vec();
+            full.resize(W as u32, H as u32); // invalidates the layer: the whole frame is repainted
+            let want = full.render(1.0).pixels.to_vec();
+            if got != want {
+                let diff: Vec<usize> = (0..got.len()).filter(|&k| got[k] != want[k]).collect();
+                let w = W as usize;
+                let xs = diff.iter().map(|k| k % w);
+                let ys = diff.iter().map(|k| k / w);
+                panic!("event {n} {ev:?}: partial repaint differs from the full repaint in {} pixels, x {:?}..{:?}, y {:?}..{:?}",
+                    diff.len(), xs.clone().min(), xs.max(), ys.clone().min(), ys.max());
+            }
+        }
+        assert!(events.len() > 20);
+    }
+
+    /// The first frame of a process must equal a full repaint of the same state (the knob floor and scale
+    /// are set before anything is painted, so the first frame does not depend on earlier renders).
+    #[test]
+    fn first_frame_matches_a_later_full_frame() {
+        let mut e = editor();
+        let first = e.render(1.0).pixels.to_vec();
+        e.resize(W as u32, H as u32);
+        let later = e.render(1.0).pixels.to_vec();
+        assert!(first == later, "the first frame differs from a full repaint of the same state");
+    }
+
+    /// Rendering another instance at another scale must not change this instance's frame.
+    #[test]
+    fn rendering_another_instance_at_another_scale_does_not_change_this_one() {
+        let mut a = editor();
+        let mut b = editor();
+        let first = a.render(1.0).pixels.to_vec();
+        let _ = b.render(1.5).pixels.to_vec();
+        a.resize(W as u32, H as u32);
+        let again = a.render(1.0).pixels.to_vec();
+        assert!(first == again, "another instance rendered at scale 1.5 changed this instance's frame");
     }
 }
